@@ -92,7 +92,7 @@ elderly_identity_app/
 │           ├── capture/                    teleprompter recorder, document camera, legibility check
 │           ├── success/                    Tracking-code confirmation
 │           └── demo/                       Stakeholder panel + dossier detail
-└── test/                                   33 tests (validators, tree logic, JSON, widget flows, overflow sweep)
+└── test/                                   36 tests (validators, tree logic, JSON, widget flows, overflow sweep)
 ```
 
 **Moving to Phase 2:** implement `RegistrationRepository` / `FamilyTreeRepository` / `MediaRepository` on top of `RegistrationApi`, then change the overrides in `main.dart`. Widgets depend only on the providers and domain contracts.
@@ -119,7 +119,7 @@ elderly_identity_app/
 # 1. Get dependencies
 cd elderly_identity_app
 flutter pub get
-flutter test                      # optional: 33 tests should pass
+flutter test                      # optional: 36 tests should pass
 
 # 2. Open the iOS project in Xcode once to set up signing
 open ios/Runner.xcworkspace
@@ -154,6 +154,27 @@ flutter run --release             # release build: smooth, and it keeps running 
 - `permission_handler` under **CocoaPods** reads the macros in `ios/Podfile`. Under **Swift Package Manager** it reads the same set from `Info.plist`. If you change either, delete `~/Library/Developer/Xcode/DerivedData` once. The app's camera and speech flows work either way, because they detect denial through the plugins themselves.
 - After the presentation, use **Demo panel ▸ «پاک کردن داده‌های دمو»**. Deleting the app also removes everything, since all data lives in its sandbox.
 
+### Running on a Mac in the iPad Simulator (no iPad needed)
+
+The Simulator has **no camera**. To get past step 1 there, debug builds show a demo-only button on the recorder, «انتخاب ویدیو از گالری», but only when the device has no camera. It never appears in a `--release` build, so a real iPad demo is unaffected. Documents already accept gallery photos.
+
+```bash
+git clone -b claude/flutter-identity-verification-elderly-rkjbxv https://github.com/n5xv554dsk-rgb/salome-macos-arm64.git
+cd salome-macos-arm64/elderly_identity_app
+flutter pub get
+open -a Simulator                 # then File ▸ Open Simulator ▸ pick an iPad
+flutter devices                   # copy the iPad simulator's id
+flutter run -d <simulator-id>     # debug build (the Simulator cannot run release builds)
+```
+
+Prepare the media once:
+
+1. **A video for step 1:** on the iMac, open **QuickTime Player ▸ File ▸ New Movie Recording** and record yourself reading the script for up to 30 seconds. Save it, then **drag the file onto the Simulator window**; it is added to the Simulator's Photos.
+2. **Document photos for step 2:** drag a few photos or scans onto the Simulator window the same way. The Simulator's Photos also has some sample pictures.
+3. In the app: **step 1 ▸ «شروع ضبط ویدیو» ▸ «انتخاب ویدیو از گالری»**, then review and accept as usual. In **step 2**, use «انتخاب از گالری».
+
+Persian text-to-speech and dictation depend on the voices installed on the Mac, so the app may fall back to its large-text guide and typed address. The demo OTP is **12345**. To hide the gallery button in a debug build too, add `--dart-define=DEMO_GALLERY_VIDEO=false`.
+
 ### Android (Phase 2 preview)
 
 ```bash
@@ -168,12 +189,12 @@ The manifest already declares camera, microphone, TTS/speech `<queries>`, RTL su
 
 ```bash
 flutter analyze   # No issues found
-flutter test      # 33 tests
+flutter test      # 36 tests
 ```
 
 - **Domain:** digit normalization, postal/landline/mobile/OTP validators, seed integrity (exactly 5 families, 3 generations), tree preview and attachment planning (including pending ancestors), Jalali formatting, tracking-code format, JSON round-trip.
-- **Widgets:** welcome is RTL; the name updates the teleprompter script and auto-saves; the guided family flow covers the "not in list" edge case; review → submit → tracking code → demo panel; and every step renders with **no overflow** at phone (390×844), iPad portrait (820×1180) and iPad landscape (1366×1024).
+- **Widgets:** welcome is RTL; the name updates the teleprompter script and auto-saves; the guided family flow covers the "not in list" edge case; review → submit → tracking code → demo panel; every step renders with **no overflow** at phone (390×844), iPad portrait (820×1180) and iPad landscape (1366×1024); and with no camera (as in the Simulator) the recorder offers the demo gallery fallback at all three sizes.
 
-Camera, microphone, TTS and speech recognition need a real device, so they are not covered by the automated tests. Try them on the iPad.
+Real camera recording, microphone, TTS and speech recognition need a real device, so they are not covered by the automated tests. Try them on the iPad.
 
 Font: Vazirmatn by Saber Rastikerdar, SIL Open Font License 1.1 (`assets/fonts/OFL.txt`).

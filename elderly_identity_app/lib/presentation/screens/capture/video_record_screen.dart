@@ -3,8 +3,11 @@ import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:video_player/video_player.dart';
 
+import '../../../core/config/demo_flags.dart';
 import '../../../core/l10n/fa_strings.dart';
 import '../../../core/platform/permission_service.dart';
 import '../../../core/theme/app_theme.dart';
@@ -47,6 +50,10 @@ class _VideoRecordScreenState extends State<VideoRecordScreen> with WidgetsBindi
   String? _recordedPath;
   bool _interrupted = false;
 
+  /// Demo-only gallery pick (see [DemoFlags.galleryVideoFallback]).
+  bool _pickingDemoVideo = false;
+  int? _pickedSeconds;
+
   @override
   void initState() {
     super.initState();
@@ -75,7 +82,11 @@ class _VideoRecordScreenState extends State<VideoRecordScreen> with WidgetsBindi
         _camera = null;
         cam.dispose();
       }
-    } else if (state == AppLifecycleState.resumed && _camera == null && _phase != _Phase.review) {
+    } else if (state == AppLifecycleState.resumed &&
+        _camera == null &&
+        _phase != _Phase.review &&
+        // The gallery sheet also pauses the app; don't reset under it.
+        !_pickingDemoVideo) {
       _initCamera();
     }
   }
@@ -84,6 +95,7 @@ class _VideoRecordScreenState extends State<VideoRecordScreen> with WidgetsBindi
     setState(() => _phase = _Phase.initializing);
     try {
       final cameras = await availableCameras();
+      if (!mounted || _phase == _Phase.review) return;
       if (cameras.isEmpty) {
         setState(() => _phase = _Phase.unavailable);
         return;
@@ -179,9 +191,48 @@ class _VideoRecordScreenState extends State<VideoRecordScreen> with WidgetsBindi
     }
   }
 
+  /// Demo-only: on a device without a camera (the iOS Simulator), continue
+  /// with a ready-made clip from the gallery. It goes through the same review
+  /// screen as a recording. Never offered in release builds.
+  Future<void> _pickDemoVideo() async {
+    if (_pickingDemoVideo) return;
+    setState(() => _pickingDemoVideo = true);
+    try {
+      final picked = await ImagePicker().pickVideo(source: ImageSource.gallery);
+      if (picked == null || !mounted) return;
+      final seconds = await _durationSecondsOf(picked.path);
+      if (!mounted) return;
+      setState(() {
+        _recordedPath = picked.path;
+        _pickedSeconds = seconds;
+        _startedAt = null;
+        _phase = _Phase.review;
+      });
+    } on Object {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text(FaStrings.demoVideoPickFailed)));
+      }
+    } finally {
+      if (mounted) setState(() => _pickingDemoVideo = false);
+    }
+  }
+
+  Future<int> _durationSecondsOf(String path) async {
+    final controller = VideoPlayerController.file(File(path));
+    try {
+      await controller.initialize();
+      return controller.value.duration.inSeconds.clamp(1, widget.maxSeconds);
+    } on Object {
+      return widget.maxSeconds;
+    } finally {
+      await controller.dispose();
+    }
+  }
+
   Future<void> _reRecord() async {
     final old = _recordedPath;
     _recordedPath = null;
+    _pickedSeconds = null;
     if (old != null) {
       try {
         await File(old).delete();
@@ -198,9 +249,10 @@ class _VideoRecordScreenState extends State<VideoRecordScreen> with WidgetsBindi
 
   void _accept() {
     final started = _startedAt;
-    final seconds = started == null
-        ? widget.maxSeconds
-        : DateTime.now().difference(started).inSeconds.clamp(1, widget.maxSeconds);
+    final seconds = _pickedSeconds ??
+        (started == null
+            ? widget.maxSeconds
+            : DateTime.now().difference(started).inSeconds.clamp(1, widget.maxSeconds));
     Navigator.of(context).pop(VideoRecordResult(tempPath: _recordedPath!, durationSeconds: seconds));
   }
 
@@ -312,11 +364,26 @@ class _VideoRecordScreenState extends State<VideoRecordScreen> with WidgetsBindi
         return SingleChildScrollView(child: PermissionDeniedView(kind: _deniedKind, onRetry: _initCamera));
       case _Phase.unavailable:
         return Center(
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const InfoBanner(text: FaStrings.cameraUnavailable, kind: BannerKind.warning),
-            const SizedBox(height: 16),
-            BigButton(label: FaStrings.tryAgain, icon: Icons.refresh_rounded, onPressed: _initCamera, expand: false),
-          ]),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const InfoBanner(text: FaStrings.cameraUnavailable, kind: BannerKind.warning),
+              const SizedBox(height: 16),
+              BigButton(label: FaStrings.tryAgain, icon: Icons.refresh_rounded, onPressed: _initCamera, expand: false),
+              if (DemoFlags.galleryVideoFallback) ...[
+                const SizedBox(height: 28),
+                const InfoBanner(text: FaStrings.demoVideoHint, kind: BannerKind.info),
+                const SizedBox(height: 16),
+                BigButton(
+                  label: FaStrings.demoPickVideo,
+                  icon: Icons.video_library_rounded,
+                  kind: BigButtonKind.secondary,
+                  busy: _pickingDemoVideo,
+                  onPressed: _pickDemoVideo,
+                  expand: false,
+                ),
+              ],
+            ]),
+          ),
         );
       default:
         if (cam == null || !cam.value.isInitialized) {

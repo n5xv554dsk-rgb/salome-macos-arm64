@@ -277,6 +277,11 @@ class FaStrings {
   static const tryAgain = 'تلاش دوباره';
   static const cameraUnavailable =
       'دوربین در دسترس نیست. اگر برنامهٔ دیگری از دوربین استفاده می‌کند، آن را ببندید و دوباره تلاش کنید.';
+  // Demo-only fallback: debug builds on a device without a camera (Simulator).
+  static const demoPickVideo = 'انتخاب ویدیو از گالری';
+  static const demoVideoHint =
+      'نسخهٔ نمایشی: این دستگاه دوربین ندارد (مثلاً شبیه‌ساز روی مک). برای ادامهٔ نمایش می‌توانید یک ویدیوی آماده را از گالری انتخاب کنید. این گزینه در نسخهٔ نهایی وجود ندارد.';
+  static const demoVideoPickFailed = 'انتخاب ویدیو انجام نشد. لطفاً دوباره تلاش کنید.';
   static const speechUnavailable =
       'تشخیص گفتار فارسی روی این دستگاه در دسترس نیست. می‌توانید از دکمهٔ میکروفون روی صفحه‌کلید آیپد استفاده کنید یا آدرس را بنویسید.';
   static const speechNoResult = 'صدایی شنیده نشد. لطفاً دوباره دکمه را بزنید و آدرس را آرام و واضح بگویید.';
